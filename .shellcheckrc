@@ -1,0 +1,5 @@
+# Target bash; fail on any ShellCheck warning (default is error only).
+shell=bash
+severity=warning
+# Exclude SC2317: unreachable code — false-positive in composite action `run:` blocks.
+exclude=SC2317
