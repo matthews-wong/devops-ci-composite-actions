@@ -1,0 +1,83 @@
+name: Lint check (yamllint + shellcheck)
+description: >
+  Runs yamllint on YAML files and shellcheck on shell scripts,
+  then writes a pass/fail summary to $GITHUB_STEP_SUMMARY.
+
+inputs:
+  yaml-paths:
+    description: Space-separated glob patterns for YAML files to lint
+    required: false
+    default: ".github/**/*.yml .github/**/*.yaml"
+  shell-paths:
+    description: Space-separated glob patterns for shell scripts to check
+    required: false
+    default: "**/*.sh"
+  yamllint-config:
+    description: Path to .yamllint.yml config file
+    required: false
+    default: ".yamllint.yml"
+
+outputs:
+  yaml-status:
+    description: "pass or fail"
+    value: ${{ steps.yaml-lint.outputs.status }}
+  shell-status:
+    description: "pass or fail"
+    value: ${{ steps.shell-lint.outputs.status }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run yamllint
+      id: yaml-lint
+      shell: bash
+      run: |
+        set +e
+        config_flag=""
+        if [[ -f "${{ inputs.yamllint-config }}" ]]; then
+          config_flag="-c ${{ inputs.yamllint-config }}"
+        fi
+
+        # Expand globs safely; skip if nothing matches
+        yaml_files=$(eval "ls ${{ inputs.yaml-paths }}" 2>/dev/null | tr '\n' ' ')
+        if [[ -z "$yaml_files" ]]; then
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+          echo "No YAML files matched — skipping yamllint." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+
+        output=$(yamllint $config_flag $yaml_files 2>&1)
+        exit_code=$?
+        if [[ $exit_code -eq 0 ]]; then
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+          printf '### yamllint ✅ pass\n\n' >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "status=fail" >> "$GITHUB_OUTPUT"
+          printf '### yamllint ❌ fail\n\n```\n%s\n```\n\n' "$output" >> "$GITHUB_STEP_SUMMARY"
+          echo "$output"
+        fi
+        exit $exit_code
+
+    - name: Run shellcheck
+      id: shell-lint
+      shell: bash
+      run: |
+        set +e
+        shell_files=$(eval "ls ${{ inputs.shell-paths }}" 2>/dev/null | tr '\n' ' ')
+        if [[ -z "$shell_files" ]]; then
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+          echo "No shell scripts matched — skipping shellcheck." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+
+        output=$(shellcheck $shell_files 2>&1)
+        exit_code=$?
+        if [[ $exit_code -eq 0 ]]; then
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+          printf '### shellcheck ✅ pass\n\n' >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "status=fail" >> "$GITHUB_OUTPUT"
+          printf '### shellcheck ❌ fail\n\n```\n%s\n```\n\n' "$output" >> "$GITHUB_STEP_SUMMARY"
+          echo "$output"
+        fi
+        exit $exit_code
