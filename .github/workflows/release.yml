@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate before release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Install yamllint
+        run: pip install --quiet yamllint==1.35.1
+
+      - uses: ./.github/actions/lint-check
+        with:
+          yaml-paths: ".github/**/*.yml"
+
+  release:
+    name: Draft release
+    runs-on: ubuntu-24.04
+    needs: validate
+    permissions:
+      contents: write   # required to create/update releases
+    steps:
+      - uses: ./.github/actions/setup-node
+        with:
+          node-version: "22"
+
+      - name: Collect release metadata
+        id: meta
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          sha="${GITHUB_SHA}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha:0:7}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          gh release create "$TAG" \
+            --draft \
+            --title "$TAG" \
+            --notes "Release $TAG (${SHA})" \
+            --repo "$GITHUB_REPOSITORY"
+
+      - uses: ./.github/actions/post-summary
+        if: always()
+        with:
+          title: Release ${{ steps.meta.outputs.tag }}
+          status: ${{ job.status }}
+          json-payload: |
+            [
+              {"label": "Tag", "value": "${{ steps.meta.outputs.tag }}"},
+              {"label": "Commit", "value": "${{ steps.meta.outputs.sha }}"},
+              {"label": "Status", "value": "${{ job.status }}"}
+            ]
