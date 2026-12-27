@@ -1,0 +1,48 @@
+name: Post step summary
+description: >
+  Renders a structured Markdown table from a JSON payload and appends it
+  to $GITHUB_STEP_SUMMARY. Keeps presentation logic in one place.
+
+inputs:
+  title:
+    description: Heading to show above the table
+    required: true
+  json-payload:
+    description: >
+      JSON array of objects with "label" and "value" keys, e.g.
+      [{"label":"Tests","value":"42 passed"},{"label":"Coverage","value":"87%"}]
+    required: true
+  status:
+    description: Overall status — "success", "failure", or "skipped"
+    required: false
+    default: success
+
+runs:
+  using: composite
+  steps:
+    - name: Render summary table
+      shell: bash
+      env:
+        SUMMARY_TITLE: ${{ inputs.title }}
+        SUMMARY_PAYLOAD: ${{ inputs.json-payload }}
+        SUMMARY_STATUS: ${{ inputs.status }}
+      run: |
+        icon="✅"
+        [[ "$SUMMARY_STATUS" == "failure" ]] && icon="❌"
+        [[ "$SUMMARY_STATUS" == "skipped" ]] && icon="⏭️"
+
+        {
+          printf '## %s %s\n\n' "$icon" "$SUMMARY_TITLE"
+          printf '| Item | Value |\n'
+          printf '|---|---|\n'
+          # Parse JSON with python3 — available on all GitHub-hosted runners
+          python3 -I -c "
+        import json, os, sys
+        payload = os.environ.get('SUMMARY_PAYLOAD', '[]')
+        rows = json.loads(payload)
+        for row in rows:
+            label = str(row.get('label', ''))
+            value = str(row.get('value', ''))
+            print(f'| {label} | {value} |')
+        "
+        } >> "$GITHUB_STEP_SUMMARY"
