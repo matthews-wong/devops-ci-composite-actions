@@ -1,0 +1,35 @@
+name: Setup Node.js with cache
+description: >
+  Checks out the repository, sets up the requested Node.js version,
+  and restores the npm cache keyed on OS + Node version + lockfile hash.
+
+inputs:
+  node-version:
+    description: Node.js version to install (e.g. "22")
+    required: false
+    default: "22"
+  working-directory:
+    description: Directory containing package-lock.json (default repo root)
+    required: false
+    default: "."
+
+outputs:
+  cache-hit:
+    description: Whether the npm cache was restored from a prior run
+    value: ${{ steps.setup.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout repository
+      # actions/checkout v4.2.2
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+    - name: Setup Node.js ${{ inputs.node-version }}
+      id: setup
+      # actions/setup-node v4.3.0
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+        cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
