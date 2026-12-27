@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+# Restrict default token to read-only; individual jobs add what they need.
+permissions:
+  contents: read
+
+# Cancel in-progress PR runs when a new commit is pushed.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Install yamllint
+        run: pip install --quiet yamllint==1.35.1
+
+      - name: Install actionlint
+        run: |
+          curl -sL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash \
+            | bash -s -- 1.7.7
+          mv actionlint ~/.local/bin/
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - uses: ./.github/actions/lint-check
+        with:
+          yaml-paths: ".github/**/*.yml"
+
+      - name: Run actionlint
+        run: actionlint
+
+      - uses: ./.github/actions/post-summary
+        if: always()
+        with:
+          title: Lint results
+          status: ${{ job.status }}
+          json-payload: |
+            [
+              {"label": "yamllint", "value": "complete"},
+              {"label": "actionlint", "value": "complete"}
+            ]
+
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    needs: lint
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        node-version: ["20", "22"]
+    steps:
+      - uses: ./.github/actions/setup-node
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Check Node.js version
+        run: node --version
+
+      - name: Placeholder test step
+        run: echo "Replace this step with your actual test command."
+
+      - uses: ./.github/actions/post-summary
+        if: always()
+        with:
+          title: Test results (Node ${{ matrix.node-version }})
+          status: ${{ job.status }}
+          json-payload: |
+            [
+              {"label": "Node version", "value": "${{ matrix.node-version }}"},
+              {"label": "Status", "value": "${{ job.status }}"}
+            ]
